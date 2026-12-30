@@ -17,7 +17,9 @@
   .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   label{display:flex;justify-content:space-between;align-items:center;margin:6px 0;color:var(--dim)}
   input[type=range]{width:100%;accent-color:var(--ice);margin:4px 0 12px}
-  input[type=color]{width:80px;height:40px;border:0;background:none;padding:0}
+  .colorbar{position:relative;justify-content:center;height:52px;margin:0;border-radius:10px;border:1px solid var(--line);font-weight:600}
+  .colorbar input{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+  #cycle{margin-top:10px}
   .swatches{display:flex;gap:10px;margin-top:8px}
   .swatches button{height:36px;padding:0;border-radius:18px}
   fieldset{border:0;padding:0;margin:0}
@@ -35,13 +37,15 @@
       <button data-mode="2">Drip</button><button data-mode="3">Twinkle</button>
     </div>
     <div class="card">
-      <label>Color <input type="color" id="color"></label>
+      <label class="colorbar" id="bar"><span id="barText">Color</span><input type="color" id="color" aria-label="Color"></label>
       <div class="swatches">
         <button data-c="#5aaaff" style="background:#5aaaff" aria-label="Ice blue"></button>
         <button data-c="#0040ff" style="background:#0040ff" aria-label="Deep blue"></button>
         <button data-c="#00e0ff" style="background:#00e0ff" aria-label="Cyan"></button>
         <button data-c="#c8e6ff" style="background:#c8e6ff" aria-label="Frost white"></button>
+        <button data-c="#6a4cff" style="background:#6a4cff" aria-label="Blue purple"></button>
       </div>
+      <button id="cycle"></button>
     </div>
     <div class="card">
       <label>Speed <span id="speedV"></span></label>
@@ -56,12 +60,23 @@
 const SERVICE='7b1c0001-4a5e-4c2b-9d1f-1c1c1e500001';
 const STATE='7b1c0002-4a5e-4c2b-9d1f-1c1c1e500001';
 const $=id=>document.getElementById(id);
-// [mode, r, g, b, speed, bright, reverse]
-let st=[2,90,170,255,40,60,0], ch=null, device=null, busy=false, pending=false;
+// [mode, r, g, b, speed, bright, reverse, cycle]
+let st=[2,90,170,255,40,60,0,0], ch=null, device=null, busy=false, pending=false;
 
 function render(){
   document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',+b.dataset.mode===st[0]));
   $('color').value='#'+st.slice(1,4).map(v=>v.toString(16).padStart(2,'0')).join('');
+  const [r,g,b]=st.slice(1,4);
+  $('bar').style.background=['rgb('+r+','+g+','+b+')',
+    'linear-gradient(90deg,#00e5ff,#0050ff,#8000ff)',
+    'linear-gradient(90deg,red,orange,yellow,lime,cyan,blue,magenta)'][st[7]];
+  // dark text on light colors, light text on dark ones
+  const light=st[7]===0 && 0.299*r+0.587*g+0.114*b>140;
+  $('bar').style.color=light?'#06121f':'#fff';
+  $('bar').style.textShadow=st[7]?'0 1px 3px #000':'none';
+  $('barText').textContent=['Color','Color (cycling)','Color (cycling)'][st[7]];
+  $('cycle').textContent='Color cycle: '+['Off','Icy','Rainbow'][st[7]];
+  $('cycle').classList.toggle('on',st[7]>0);
   $('speed').value=st[4]; $('speedV').textContent=st[4];
   $('bright').value=st[5]; $('brightV').textContent=st[5]+'%';
   $('reverse').classList.toggle('on',!!st[6]);
@@ -81,6 +96,7 @@ async function send(){
 
 function setColor(hex){
   for(let i=0;i<3;i++) st[i+1]=parseInt(hex.substr(1+i*2,2),16);
+  st[7]=0;   // picking a color stops cycling
   send();
 }
 
@@ -116,6 +132,7 @@ document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>setColor(b.datase
 $('color').oninput=e=>setColor(e.target.value);
 $('speed').oninput=e=>{st[4]=+e.target.value;send();};
 $('bright').oninput=e=>{st[5]=+e.target.value;send();};
+$('cycle').onclick=()=>{st[7]=(st[7]+1)%3;send();};
 $('reverse').onclick=()=>{st[6]=st[6]?0:1;send();};
 render();
 </script>
