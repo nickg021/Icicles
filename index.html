@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Icicles</title>
+<style>
+  :root{--bg:#06121f;--card:#0d2238;--line:#1d4266;--ice:#7cc8ff;--text:#e6f4ff;--dim:#8aaccb}
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(#0b2442,var(--bg) 45%) fixed;color:var(--text);font:16px -apple-system,system-ui,sans-serif}
+  main{max-width:420px;margin:auto;padding:20px 16px}
+  h1{text-align:center;letter-spacing:.3em;font-weight:300;color:var(--ice);margin:8px 0 4px}
+  #status{text-align:center;color:var(--dim);margin:0 0 12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+  button{width:100%;padding:13px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--text);font:inherit}
+  button.on{background:var(--ice);color:var(--bg);font-weight:600}
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  label{display:flex;justify-content:space-between;align-items:center;margin:6px 0;color:var(--dim)}
+  input[type=range]{width:100%;accent-color:var(--ice);margin:4px 0 12px}
+  input[type=color]{width:80px;height:40px;border:0;background:none;padding:0}
+  .swatches{display:flex;gap:10px;margin-top:8px}
+  .swatches button{height:36px;padding:0;border-radius:18px}
+  fieldset{border:0;padding:0;margin:0}
+  fieldset:disabled{opacity:.4}
+</style>
+</head>
+<body>
+<main>
+  <h1>ICICLES</h1>
+  <p id="status">Not connected</p>
+  <div class="card"><button id="connect" class="on">Connect</button></div>
+  <fieldset id="controls" disabled>
+    <div class="card modes">
+      <button data-mode="0">Off</button><button data-mode="1">Solid</button>
+      <button data-mode="2">Drip</button><button data-mode="3">Twinkle</button>
+    </div>
+    <div class="card">
+      <label>Color <input type="color" id="color"></label>
+      <div class="swatches">
+        <button data-c="#5aaaff" style="background:#5aaaff" aria-label="Ice blue"></button>
+        <button data-c="#0040ff" style="background:#0040ff" aria-label="Deep blue"></button>
+        <button data-c="#00e0ff" style="background:#00e0ff" aria-label="Cyan"></button>
+        <button data-c="#c8e6ff" style="background:#c8e6ff" aria-label="Frost white"></button>
+      </div>
+    </div>
+    <div class="card">
+      <label>Speed <span id="speedV"></span></label>
+      <input type="range" id="speed" min="1" max="100">
+      <label>Brightness <span id="brightV"></span></label>
+      <input type="range" id="bright" min="1" max="100">
+      <button id="reverse">Reverse direction</button>
+    </div>
+  </fieldset>
+</main>
+<script>
+const SERVICE='7b1c0001-4a5e-4c2b-9d1f-1c1c1e500001';
+const STATE='7b1c0002-4a5e-4c2b-9d1f-1c1c1e500001';
+const $=id=>document.getElementById(id);
+// [mode, r, g, b, speed, bright, reverse]
+let st=[2,90,170,255,40,60,0], ch=null, device=null, busy=false, pending=false;
+
+function render(){
+  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',+b.dataset.mode===st[0]));
+  $('color').value='#'+st.slice(1,4).map(v=>v.toString(16).padStart(2,'0')).join('');
+  $('speed').value=st[4]; $('speedV').textContent=st[4];
+  $('bright').value=st[5]; $('brightV').textContent=st[5]+'%';
+  $('reverse').classList.toggle('on',!!st[6]);
+}
+
+// one write at a time; the latest value always gets sent
+async function send(){
+  render();
+  pending=true;
+  if(busy||!ch) return;
+  busy=true;
+  try{
+    while(pending){ pending=false; await ch.writeValue(new Uint8Array(st)); }
+  }catch(e){ $('status').textContent='Send failed: '+e.message; }
+  busy=false;
+}
+
+function setColor(hex){
+  for(let i=0;i<3;i++) st[i+1]=parseInt(hex.substr(1+i*2,2),16);
+  send();
+}
+
+async function link(){
+  const server=await device.gatt.connect();
+  const svc=await server.getPrimaryService(SERVICE);
+  ch=await svc.getCharacteristic(STATE);
+  const v=await ch.readValue();
+  st=Array.from(new Uint8Array(v.buffer));
+  render();
+  $('controls').disabled=false;
+  $('connect').textContent='Connected';
+  $('status').textContent=device.name||'Icicles';
+}
+
+$('connect').onclick=async()=>{
+  if(!navigator.bluetooth){ $('status').textContent='No Web Bluetooth here. On iPhone, open in Bluefy.'; return; }
+  try{
+    device=await navigator.bluetooth.requestDevice({filters:[{services:[SERVICE]}]});
+    device.addEventListener('gattserverdisconnected',()=>{
+      ch=null; busy=false;
+      $('controls').disabled=true;
+      $('connect').textContent='Connect';
+      $('status').textContent='Disconnected';
+    });
+    $('status').textContent='Connecting...';
+    await link();
+  }catch(e){ $('status').textContent=e.message; }
+};
+
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{st[0]=+b.dataset.mode;send();});
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>setColor(b.dataset.c));
+$('color').oninput=e=>setColor(e.target.value);
+$('speed').oninput=e=>{st[4]=+e.target.value;send();};
+$('bright').oninput=e=>{st[5]=+e.target.value;send();};
+$('reverse').onclick=()=>{st[6]=st[6]?0:1;send();};
+render();
+</script>
+</body>
+</html>
