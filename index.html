@@ -99,7 +99,7 @@ async function link(){
 $('connect').onclick=async()=>{
   if(!navigator.bluetooth){ $('status').textContent='No Web Bluetooth here. On iPhone, open in Bluefy.'; return; }
   try{
-    device=await navigator.bluetooth.requestDevice({filters:[{services:[SERVICE]}]});
+    device=await navigator.bluetooth.requestDevice({filters:[{services:[SERVICE]},{namePrefix:'Icicles'}],optionalServices:[SERVICE]});
     device.addEventListener('gattserverdisconnected',()=>{
       ch=null; busy=false;
       $('controls').disabled=true;
